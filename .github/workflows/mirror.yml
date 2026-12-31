@@ -1,0 +1,51 @@
+name: mirror
+on:
+  schedule:
+    - cron: "17 */3 * * *"   # каждые 3 часа
+  workflow_dispatch:          # кнопка ручного запуска
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Скачать списки
+        run: |
+          mkdir -p mos
+          n=0
+          ok=0
+          for url in \
+            https://hub.mos.ru/rkp/subs/-/raw/main/wl \
+            https://hub.mos.ru/rkp/subs/-/raw/main/bl \
+            https://hub.mos.ru/rkp/subs/-/raw/main/all \
+            https://hub.mos.ru/kfwl/sub/raw/main/sub.txt \
+            https://hub.mos.ru/kfwl/auto/raw/main/fullbl \
+            https://hub.mos.ru/kfwl/auto/raw/main/bl \
+            https://hub.mos.ru/kfwl/auto/raw/main/gemini \
+            https://hub.mos.ru/kfwl/subsidia/raw/main/all \
+            https://hub.mos.ru/kfwl/auto/-/raw/main/wl \
+            https://hub.mos.ru/akelladejavu/bunker-premium/-/raw/main/pass_b64.txt
+          do
+            n=$((n+1))
+            code=$(curl -sL --max-time 60 -o tmp.txt -w "%{http_code}" "$url") || true
+            echo "$n: $code $url"
+            # при ошибке остаётся прошлая копия
+            if [ "$code" = "200" ] && [ -s tmp.txt ]; then
+              mv tmp.txt "mos/$n.txt"
+              ok=$((ok+1))
+            fi
+            rm -f tmp.txt
+          done
+          echo "Скачано: $ok из $n"
+          [ "$ok" -gt 0 ]
+
+      - name: Сохранить в репозиторий
+        run: |
+          git config user.name "mirror-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add mos
+          git diff --cached --quiet || (git commit -m "update lists" && git push)
